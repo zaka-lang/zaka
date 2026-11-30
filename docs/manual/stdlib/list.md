@@ -23,6 +23,9 @@ data kind.
 - `ပါမပါစစ်` of lists and `ပါမပါစစ်` of text can both be imported into one file, and each
   call uses the one that its arguments fit.
 - Each function duplicates (copies) the list once.
+- `ဖယ်` counts the position from 0 after `အကွက်ကို`, and from 1 after
+  `ကြိမ်မြောက်အကွက်ကို`; a position past the last cell stops the program, and so does 0 in
+  the form from 1.
 
 ```zaka
 "စံကား/စာရင်း" မှ ငယ်စဉ်ကြီးလိုက်စီ၊ {စီ}၊ ဖယ်၊
@@ -40,6 +43,7 @@ data kind.
 l ကို ငယ်စဉ်ကြီးလိုက်စီ သည့် ရလဒ် ကို ပြသမည်။
 l ကို (ပိုကြီး ဟူသော လုပ်ဆောင်ချက်) ကိုသုံး၍ စီ သည့် ရလဒ် ကို ပြသမည်။
 l မှ ၁ အကွက်ကို ဖယ် သည့် ရလဒ် ကို ပြသမည်။
+l မှ ၁ ကြိမ်မြောက်အကွက်ကို ဖယ် သည့် ရလဒ် ကို ပြသမည်။
 l ထဲတွင် ၈ ၏ အကွက်နေရာကိုရှာ သည့် ရလဒ် ကို ပြသမည်။
 l ကို ပြောင်းပြန်စီ သည့် ရလဒ် ကို ပြသမည်။
 l ကို ပြသမည်။
@@ -50,13 +54,8 @@ l ကို ပြသမည်။
 [၁၊ ၃၊ ၅၊ ၈]
 [၈၊ ၅၊ ၃၊ ၁]
 [၅၊ ၈၊ ၁]
+[၃၊ ၈၊ ၁]
 ဒေတာ(၂)
 [၁၊ ၈၊ ၃၊ ၅]
 [၅၊ ၃၊ ၈၊ ၁]
 ```
-
-## Open
-
-- Removing a cell counted from 1, `<list> မှ <number> ကြိမ်မြောက်အကွက်ကို ဖယ်`, waits
-  for generic functions that share a name, because a generic function at present has one
-  declaration for each name.
