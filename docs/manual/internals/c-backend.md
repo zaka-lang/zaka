@@ -699,7 +699,11 @@ program with no `zaka_callback.c`. A leave of a function kind that the bridge ha
 for (a parameter that `callback_param` refuses, or a result that is not a number,
 boolean or address) is a construct the target cannot build. The runtime lib carries
 libffi itself (the `libffi` crate builds it), and the bridges name no libffi kind, so no
-build needs the host's libffi, its header or `-lffi`. A bridge writes a narrow integer
+build needs the host's libffi, its header or `-lffi`. The build script also builds the
+runtime with the feature `host_ffi` (`libffi/system`), which links the host's libffi
+instead, into `zaka_runtime-hostffi` with its own link list, `-lffi` among it; `--libffi
+host` (`driver::take_host_ffi`) makes `runtime_lib` give that lib for the host's ABI. A
+host with no libffi leaves it blank, and the flag stops with `HostFfiNotCarried`. A bridge writes a narrow integer
 result as a whole word (`intptr_t` or `uintptr_t`, the width of libffi's `ffi_arg`).
 
 ### Link flags

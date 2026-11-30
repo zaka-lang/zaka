@@ -2,6 +2,8 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::OnceLock;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 
 use etcetera::BaseStrategy;
 use zakac_ast::target::Target;
@@ -67,6 +69,32 @@ const WASIP2_LIB: &[u8] =
 /// The OS libs of the runtime lib of WASI preview 2.
 const WASIP2_LIBS: &str =
     include_str!(concat!(env!("OUT_DIR"), "/native-libs-wasip2.txt"));
+
+/// The runtime lib built with the libffi of the host, which links `-lffi`
+/// in place of holding a libffi of its own; blank when the host had none.
+const HOST_FFI_LIB: &[u8] =
+    include_bytes!(concat!(env!("OUT_DIR"), "/zaka_runtime-hostffi"));
+
+/// The OS libs of the runtime lib built with the libffi of the host.
+const HOST_FFI_LIBS: &str =
+    include_str!(concat!(env!("OUT_DIR"), "/native-libs-hostffi.txt"));
+
+/// Whether `--libffi host` asked for the runtime lib that links the libffi
+/// of the host.
+static HOST_FFI: AtomicBool = AtomicBool::new(false);
+
+/// Link the libffi of the host in place of the one the runtime lib carries,
+/// for each build of this run.
+///
+/// # Returns
+///
+/// `Ok`, or the error of a compiler built on a host with no libffi.
+pub fn take_host_ffi() -> zakac_host_errors::Result<()>
+{
+    ret_if!(HOST_FFI_LIB.is_empty(), Err(Error::HostFfiNotCarried));
+    HOST_FFI.store(true, Ordering::Relaxed);
+    Ok(())
+}
 
 /// The runtime lib that `--runtime-lib` names, built for another target with
 /// `cargo build -p zaka_runtime --target <triple>`; it takes the place of
@@ -207,9 +235,12 @@ pub fn runtime_lib(abi: TargetAbi) -> Option<RuntimeLib>
         TargetAbi::Msvc => TargetAbi::Gnu,
         _ => host_abi(),
     };
+    let host_ffi = HOST_FFI.load(Ordering::Relaxed);
     let (octets, libs) = match abi
     {
+        a if a == host_abi() && host_ffi => (HOST_FFI_LIB, HOST_FFI_LIBS),
         a if a == host_abi() => (RUNTIME_LIB, NATIVE_LIBS),
+        // The lib of the other ABI carries its own libffi, whatever the flag.
         a if a == other => (OTHER_LIB, OTHER_LIBS),
         TargetAbi::Wasip1 => (WASIP1_LIB, WASIP1_LIBS),
         TargetAbi::Wasip2 => (WASIP2_LIB, WASIP2_LIBS),

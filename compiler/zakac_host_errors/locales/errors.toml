@@ -81,6 +81,9 @@ en = "the native target builds for x86_64, aarch64 and riscv64, not for %{arch}:
 [errors.runtime_not_carried]
 en = "this zakac carries no runtime lib for the ABI %{abi}: build zakac with the Rust target of that ABI installed (for a Windows ABI, with its C tools too), or give another --target-abi"
 
+[errors.host_ffi_not_carried]
+en = "this zakac carries no runtime lib for --libffi host, since the host it was built on had no libffi: install libffi and its pkg-config file, then build zakac again, or give --libffi embedded"
+
 [errors.native_for_other_host]
 en = "the native target links for this host, %{host}, not for %{target}: give --emit obj to write the object file and link it there"
 

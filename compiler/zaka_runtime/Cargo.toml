@@ -29,6 +29,9 @@ windows-sys = { workspace = true }
 # The guard of a thread in C, for code the JIT runs in the process of zakac; a
 # build of a program compiles its own.
 guard = ["dep:cc"]
+# The libffi of the host, linked with `-lffi`, in place of one built into the
+# lib: the runtime lib of `--libffi host`.
+host_ffi = ["libffi/system"]
 
 [build-dependencies]
 zakac_rust_sugars = { workspace = true }

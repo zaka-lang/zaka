@@ -131,6 +131,8 @@ pub enum Error
     {
         abi: String
     },
+    #[error("{}", t!("errors.host_ffi_not_carried"))]
+    HostFfiNotCarried,
     #[error("{}", t!("errors.native_for_other_host", target = target, host = host))]
     NativeForOtherHost
     {

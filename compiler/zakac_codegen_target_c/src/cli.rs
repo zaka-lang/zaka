@@ -99,6 +99,8 @@ const LD_FLAG_ARG: &str = "ld_flag";
 const NO_DEFAULT_FLAGS_ARG: &str = "no_default_flags";
 /// The flag that names a runtime lib built for another target.
 pub const RUNTIME_LIB_ARG: &str = "runtime_lib";
+/// The flag that picks the libffi the runtime links: its own, or the host's.
+pub const LIBFFI_ARG: &str = "libffi";
 
 /// The `zakac_codegen_target_c` command: the C target on its own.
 /// `zakac build --target c` runs the same build.
@@ -210,6 +212,7 @@ pub const TARGET_ARGS: &[&str] = &[
     LD_FLAG_ARG,
     NO_DEFAULT_FLAGS_ARG,
     RUNTIME_LIB_ARG,
+    LIBFFI_ARG,
     LIB_NAME_ARG,
     RUNTIME_ARG,
     "allow-read",
@@ -348,10 +351,18 @@ fn attach_toolchain_args(cmd: clap::Command) -> clap::Command
                 .value_name("FILE")
                 .help(t!("target_c.runtime_lib")),
         )
+        .arg(
+            Arg::new(LIBFFI_ARG)
+                .long("libffi")
+                .value_name("WHERE")
+                .help(t!("target_c.libffi"))
+                .value_parser(["embedded", "host"])
+                .default_value("embedded"),
+        )
 }
 
 /// Use the runtime lib `--runtime-lib` names, for a build for another
-/// target.
+/// target, and the one that links the libffi of the host for `--libffi host`.
 ///
 /// # Arguments
 ///
@@ -360,11 +371,13 @@ fn attach_toolchain_args(cmd: clap::Command) -> clap::Command
 ///
 /// # Returns
 ///
-/// `Ok`, or the error of a lib that does not read.
+/// `Ok`, or the error of a lib that does not read or is not carried.
 pub fn take_runtime_lib(
     matches: &ArgMatches, abi: zakac_ast::target::TargetAbi,
 ) -> zakac_host_errors::Result<()>
 {
+    let libffi = matches.try_get_one::<String>(LIBFFI_ARG).ok().flatten();
+    do_if!(libffi.is_some_and(|w| w == "host"), crate::driver::take_host_ffi()?);
     let given = matches.try_get_one::<String>(RUNTIME_LIB_ARG).ok().flatten();
     given.map_or(Ok(()), |p| crate::driver::give_runtime_lib(Path::new(p), abi))
 }

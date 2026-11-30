@@ -570,6 +570,41 @@ fn libs_with_a_separate_runtime_link_it_once()
     }
 }
 
+/// With the libffi of the host, a separate runtime carries no libffi of its
+/// own: its pkg-config file and the comment of the lib's header name `-lffi`,
+/// and a program that links it with the host's libffi runs.
+#[test]
+fn a_separate_runtime_with_the_host_libffi_names_it()
+{
+    let gnu = Dialect::of(host_abi()) == Dialect::Gnu;
+    let Some(cc) = host_cc().filter(|_| gnu)
+    else
+    {
+        return;
+    };
+    // The link list of `os_libs` is then the one of the host's libffi.
+    if zakac_codegen_target_c::driver::take_host_ffi().is_err()
+    {
+        eprintln!("this zakac carries no runtime lib for --libffi host");
+        return;
+    }
+    for backend in ["c", "native"]
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let flags = ["--runtime", "separate", "--libffi", "host"];
+        build_named(dir, backend, "mathlib", &flags);
+        let pc = std::fs::read_to_string(dir.join("zaka-mathlib.pc")).unwrap();
+        assert!(pc.contains("-lffi"), "{backend}: {pc}");
+        let header = std::fs::read_to_string(dir.join("mathlib.h")).unwrap();
+        assert!(header.contains("-lffi"), "{backend}: {header}");
+        let runtime = dir.join(separate_runtime_file(host_abi()));
+        let files = [dir.join(static_file("mathlib")), runtime];
+        let printed = run_c_program_with(&cc, dir, "driver.c", &files);
+        assert_eq!(printed, FROM_C, "the {backend} lib with the host's libffi");
+    }
+}
+
 #[test]
 fn a_runtime_mode_needs_a_lib()
 {

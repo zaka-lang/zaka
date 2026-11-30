@@ -50,11 +50,14 @@ fn main()
     ];
     // The explorer builds this crate for the browser, which links no program.
     let blank = || {
+        let host_ffi = ["zaka_runtime-hostffi", "native-libs-hostffi.txt"];
         [&lib, &libs].iter().for_each(|f| write(f, b""));
+        host_ffi.iter().for_each(|f| write(&out.join(f), b""));
         carried.iter().for_each(|(name, _)| build_other(&root, &out, name, None));
     };
     ret_if!(target.starts_with("wasm32"), blank());
-    let printed = build_runtime(&root, &out.join("zaka_runtime-target"), &target, &lib);
+    let printed =
+        build_runtime(&root, &out.join("zaka_runtime-target"), &target, &lib, &[]);
     let printed =
         printed.unwrap_or_else(|e| panic!("the runtime lib did not build:\n{e}"));
     write(&libs, native_libs(&printed).as_bytes());
@@ -63,7 +66,34 @@ fn main()
     let (root, out) = (&root, &out);
     std::thread::scope(|s| {
         do_for!((name, triple) in carried, _ = s.spawn(move || build_other(root, out, name, triple)));
+        s.spawn(|| build_host_ffi(root, out, &target));
     });
+}
+
+/// Build the runtime lib of the target with the libffi of the host, which
+/// `--libffi host` links, and write it, with its link list, to
+/// `zaka_runtime-hostffi` and `native-libs-hostffi.txt`; both are blank when
+/// the host has no libffi to build it with.
+///
+/// # Arguments
+///
+/// * `root` - The workspace folder.
+/// * `out` - The folder of the build script.
+/// * `target` - The target triple.
+fn build_host_ffi(root: &Path, out: &Path, target: &str)
+{
+    let lib = out.join("zaka_runtime-hostffi");
+    let libs = out.join("native-libs-hostffi.txt");
+    let dir = out.join("zaka_runtime-hostffi-target");
+    let Ok(printed) = build_runtime(root, &dir, target, &lib, &["host_ffi"])
+    else
+    {
+        println!(
+            "cargo:warning=no runtime lib for --libffi host: the host has no libffi"
+        );
+        return [&lib, &libs].iter().for_each(|f| write(f, b""));
+    };
+    write(&libs, native_libs(&printed).as_bytes());
 }
 
 /// Build the runtime lib of another target and write it, with its link list,
@@ -87,7 +117,7 @@ fn build_other(root: &Path, out: &Path, name: &str, triple: Option<&str>)
         return blank();
     };
     let dir = out.join(format!("zaka_runtime-{name}-target"));
-    let Ok(printed) = build_runtime(root, &dir, triple, &lib)
+    let Ok(printed) = build_runtime(root, &dir, triple, &lib, &[])
     else
     {
         println!(
@@ -290,13 +320,14 @@ fn first_paragraphs(text: &str) -> String
 /// * `target_dir` - The target folder of the nested build.
 /// * `target` - The target triple.
 /// * `lib` - Where the lib goes.
+/// * `features` - The features of the lib.
 ///
 /// # Returns
 ///
 /// What the nested build wrote to standard error, which holds the link list,
 /// or all of it when the build failed.
 fn build_runtime(
-    root: &Path, target_dir: &Path, target: &str, lib: &Path,
+    root: &Path, target_dir: &Path, target: &str, lib: &Path, features: &[&str],
 ) -> Result<String, String>
 {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
@@ -304,8 +335,9 @@ fn build_runtime(
     cmd.current_dir(root)
         .args(["rustc", "-p", "zaka_runtime", "--lib", "--crate-type", "staticlib"])
         .args(["--profile", PROFILE, "--target", target, "--target-dir"])
-        .arg(target_dir)
-        .args(["--", "--print", "native-static-libs"]);
+        .arg(target_dir);
+    do_if!(!features.is_empty(), _ = cmd.args(["--features", &features.join(",")]));
+    cmd.args(["--", "--print", "native-static-libs"]);
     // The flags of the outer build (coverage, wrappers, its target folder)
     // are not the lib's.
     let outer = |name: &String| {
