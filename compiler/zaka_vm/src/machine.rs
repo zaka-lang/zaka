@@ -21,6 +21,7 @@ use zakac_ir_builder::ir::InfixOp;
 use zakac_ir_builder::ir::PrefixOp;
 use zakac_ir_builder::ir::RingsAct;
 use zakac_ir_builder::ir::shown_name;
+use zakac_ir_builder::switch::unsigned_bits;
 use zakac_ir_builder::value::EvalError;
 use zakac_ir_builder::value::Value;
 use zakac_ir_builder::value::compare;
@@ -1544,6 +1545,7 @@ impl Machine
             Op::Jump(t) => self.goto(t),
             Op::JumpIfFalse(t) => self.branch(t, false),
             Op::JumpIfTrue(t) => self.branch(t, true),
+            Op::JumpTable(rows) => self.jump_table(rows),
             Op::Call(f) => self.enter(f),
             Op::Spawn(f) => self.spawn(f),
             Op::Wait(kind) => self.wait(kind),
@@ -1956,6 +1958,30 @@ impl Machine
     {
         let taken = self.pop_bool()? == when;
         do_if!(taken, self.goto(target)?);
+        Ok(())
+    }
+
+    /// Pop the row of a table and go to the `jump` op of that row, or past
+    /// the table for a row outside it.
+    ///
+    /// # Arguments
+    ///
+    /// * `rows` - The count of `jump` ops after this op.
+    ///
+    /// # Returns
+    ///
+    /// `Ok`, or the reason the program stops.
+    fn jump_table(&mut self, rows: u32) -> Step
+    {
+        let row = self.pop()?;
+        ret_if!(
+            !matches!(row, Value::Int { .. }),
+            Err(malformed("a table needs an integer"))
+        );
+        let bits = unsigned_bits(row, self.module.platform_bits);
+        let skip = u32::try_from(bits).unwrap_or(rows).min(rows);
+        let frame = self.frames.last_mut().ok_or_else(|| malformed("no call"))?;
+        frame.pc += skip;
         Ok(())
     }
 

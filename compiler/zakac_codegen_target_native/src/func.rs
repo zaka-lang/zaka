@@ -19,6 +19,7 @@ use cranelift_codegen::ir::Value;
 use cranelift_codegen::ir::types;
 use cranelift_frontend::FunctionBuilder;
 use cranelift_frontend::FunctionBuilderContext;
+use cranelift_frontend::Switch;
 use cranelift_module::DataId;
 use cranelift_module::FuncId;
 use cranelift_module::Module;
@@ -28,6 +29,7 @@ use zakac_codegen_target_c::options::RunCheck;
 use zakac_ir_builder::ir::Func;
 use zakac_ir_builder::ir::Place;
 use zakac_ir_builder::ir::Stmt;
+use zakac_rust_sugars::do_for;
 use zakac_rust_sugars::do_if;
 use zakac_rust_sugars::ret_if;
 use zakac_rust_sugars::tern;
@@ -171,6 +173,24 @@ impl<'s, 'm, M: Module> FnGen<'s, 'm, M>
         ret_if!(!self.live);
         self.b.ins().brif(cond, then, &[], els, &[]);
         self.reached.extend([then, els]);
+        self.live = false;
+    }
+
+    /// Jump to the block of the value an integer holds, or to `default` for
+    /// another value, when the code can run.
+    ///
+    /// # Arguments
+    ///
+    /// * `value` - The integer.
+    /// * `cases` - Each value, as the bits of its width, with its block.
+    /// * `default` - The block of each other value.
+    pub fn switch(&mut self, value: Value, cases: &[(u128, Block)], default: Block)
+    {
+        ret_if!(!self.live);
+        let mut switch = Switch::new();
+        do_for!(&(v, block) in cases, switch.set_entry(v, block));
+        switch.emit(&mut self.b, value, default);
+        self.reached.extend(cases.iter().map(|(_, b)| *b).chain([default]));
         self.live = false;
     }
 

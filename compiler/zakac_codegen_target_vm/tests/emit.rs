@@ -112,6 +112,38 @@ fn if_with_else_jumps_over_the_else_branch()
     assert_eq!(tail, want);
 }
 
+/// A switch over four close cases or more jumps through a table, one `jump`
+/// for each value from the smallest case to the largest.
+#[test]
+fn a_dense_switch_jumps_through_a_table()
+{
+    let ops = main_ops(&in_start(
+        "ကိန်းရှင် န သည် ၅ ဖြစ်ပါစေ။\nန သည် ၁ ဖြစ်လျှင် ၁ ကို ပြသမည်။\n၂ ဖြစ်လျှင် ၂ ကို ပြသမည်။\n၄ \
+         ဖြစ်လျှင် ၄ ကို ပြသမည်။\n၅ နှင့် ၆ တို့ ဖြစ်လျှင် ၅ ကို ပြသမည်။",
+    ));
+    let at = ops.iter().position(|o| o.starts_with("jump_table")).expect("a table");
+    assert_eq!(ops[at], "jump_table 6", "{ops:?}");
+    assert!(ops[at - 1].starts_with("wrap") || ops[at - 1].contains("sub"), "{ops:?}");
+    assert!(ops[at + 1..at + 7].iter().all(|o| o.starts_with("jump @")), "{ops:?}");
+}
+
+/// A switch over three cases, or over cases far apart, tests each case.
+#[test]
+fn a_sparse_switch_tests_each_case()
+{
+    let few = main_ops(&in_start(
+        "ကိန်းရှင် န သည် ၅ ဖြစ်ပါစေ။\nန သည် ၁ ဖြစ်လျှင် ၁ ကို ပြသမည်။\n၂ ဖြစ်လျှင် ၂ ကို ပြသမည်။\n၃ \
+         ဖြစ်လျှင် ၃ ကို ပြသမည်။",
+    ));
+    let far = main_ops(&in_start(
+        "ကိန်းရှင် န သည် ၅ ဖြစ်ပါစေ။\nန သည် ၁ ဖြစ်လျှင် ၁ ကို ပြသမည်။\n၁၀ ဖြစ်လျှင် ၂ ကို ပြသမည်။\n၁၀၀ \
+         ဖြစ်လျှင် ၃ ကို ပြသမည်။\n၁၀၀၀ ဖြစ်လျှင် ၄ ကို ပြသမည်။",
+    ));
+    let table = |ops: &[String]| ops.iter().any(|o| o.starts_with("jump_table"));
+    assert!(!table(&few), "{few:?}");
+    assert!(!table(&far), "{far:?}");
+}
+
 #[test]
 fn break_and_continue_go_to_the_exit_and_the_update()
 {

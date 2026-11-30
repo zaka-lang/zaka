@@ -341,6 +341,7 @@ one stops the program ([Stops in unsafe code](traps-unsafe.md#addresses)).
 | `jump t` | | go to operation `t` of the function |
 | `jump_if_false t` | bool → | go to `t` when the true/false value is false |
 | `jump_if_true t` | bool → | go to `t` when the true/false value is true |
+| `jump_table n` | row → | the `n` operations after it are `jump` operations, one for each row of a table; take the bits of the row as an unsigned number of its width, go to the `jump` at that row, or past the `n` of them for a larger row |
 | `call f` | args → result | call function `f`; the last argument is on top |
 | `fn_addr f` | → fn | push the [function value](../language/function-values.md) that calls function `f`: one word, `f + 1`, so 0 is no function. The word of a plain function lies below the first record of a closure, so the two never meet |
 | `closure f k` | addr → fn | make a [closure](../language/function-values.md): pop the address of a record of data kind `k`, move the record to a new counted heap block and leave zeros behind, write `f + 1` into its first word, where `f` is the thunk that calls the nested function with the address of each capture, and push the address of the block as the function value |
@@ -479,6 +480,7 @@ for each shape of call (`--emit asm` writes `foreign c0`, `foreign c1`, ...):
 | `a ဖြစ်၍ b` (and) | `a; jump_if_false F; b; jump E; F: push မမှန်; E:` |
 | `a သို့မဟုတ် b` (or) | `a; jump_if_true T; b; jump E; T: push မှန်; E:` |
 | if and else | `cond; jump_if_false Else; then; jump End; Else: else; End:` |
+| a switch over four close integer cases or more | `subject; push low; wrap sub; jump_table n; jump A1 … jump An; default; jump End; A1: arm; jump End; …; End:` |
 | a loop | `Head: cond; jump_if_false Exit; block; jump Head; Exit:` |
 
 Here `x` means `local_addr n` or `global_addr n`.

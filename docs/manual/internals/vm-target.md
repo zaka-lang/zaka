@@ -115,7 +115,7 @@ operator printed as its short name (`add`, `lt`, ...).
 | values | `push v`, `pop`, `dup` |
 | storage | `local_addr n`, `local_ref n`, `global_addr n`, `load k`, `store k`, `take k` |
 | arithmetic | `prefix op`, `infix op`, `compare op`, `convert k`, `wrap op` |
-| control | `jump t`, `jump_if_false t`, `jump_if_true t`, `call f`, `fn_addr f`, `closure f k`, `call_value n`, `ret`, `result_addr`, `trap code` |
+| control | `jump t`, `jump_if_false t`, `jump_if_true t`, `jump_table n`, `call f`, `fn_addr f`, `closure f k`, `call_value n`, `ret`, `result_addr`, `trap code` |
 | host and C | `host h`, `foreign c<n>`, `c_leave k`, `c_revoke`, `c_load k at o`, `c_store k at o` |
 | output | `print`, `print_text t`, `print_list k`, `print_enum k` (a member, found through its value and written as its name; a function value, written as the function it contains) |
 | failure | `halt cause [k]`, with `not_good`, `not_fault`, `no_data`, `closed_handle`, `assert` and the other causes of `HaltCause` |
@@ -161,6 +161,7 @@ named and never bound.
 | `or` | `<l>; jump_if_true T; <r>; jump E; T: push true; E:` |
 | `if` | `<cond>; jump_if_false Else; <then>; jump End; Else: <els>; End:`; the first `jump` is left out when `els` is blank or `then` ends in a jump |
 | each loop | lowered to a `Loop`: `init` sets `%each` to a duplicate of the value (a lent one when the loop leaves the value as it is, see [the flow checker](borrow-checker.md#one-routine-the-flow); through the pointer for a pointer to a list) and `%new` to 0, `cond` tests it against the count, each round sets the variable to the cell at that number or to the character that starts at that octet (`char_at_octet`), and `update` adds 1, or the octet count of the character |
+| switch through a table | `<subject>; push low; wrap sub; jump_table n; jump …; <default>; jump End; <arm>; jump End; …; End:`, for the `If` chain of a switch that `switch::table` reads back (`table_stmt`) |
 | while, generic loop | `<init>; Head: <cond>; jump_if_false Exit; <block>; Next: <update>; jump Head; Exit:`; `continue` goes to `Next`, `break` to `Exit` |
 | call statement | `<args>; call f`, then `pop` when the callee has a result |
 | declaration of a nested function with captures | `<record>; closure f k` |

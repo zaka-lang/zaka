@@ -432,6 +432,14 @@ with `Or`. A member, written out or as a bare case over an enumeration, becomes 
 (`member_expr`): a `Const`, static `Text`, or a `List` of the items of a list or a struct,
 so the IR has no separate node for either.
 
+A backend can read the chain back as a table (`zakac_ir_builder::switch::table`): when
+each test compares one read of a place of an integer kind with integer constants, with
+`Or` between those of one arm, and there are four distinct cases or more that cover at
+least half of the values from the smallest to the largest (1024 at most). The VM jumps
+through a `jump_table` operation and Cranelift through its `Switch`; C keeps the `if`
+chain, which C compilers turn into a jump table themselves, and where a C `switch` would
+take the `break` of a loop around it.
+
 The IR keeps a value of an enumeration as its value data kind: `kind_of`, each slot, each
 signature and each wanted data kind of `coerce_lowered` take the enumeration off
 (`repr`), so the folder, the flow checker and codegen see the value of the member. An

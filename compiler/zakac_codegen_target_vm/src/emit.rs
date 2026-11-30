@@ -20,6 +20,8 @@ use zakac_ir_builder::ir::Stmt;
 use zakac_ir_builder::ir::fn_shape;
 use zakac_ir_builder::ir::fresh_text;
 use zakac_ir_builder::spans::spell_repeats;
+use zakac_ir_builder::switch;
+use zakac_ir_builder::switch::Table;
 use zakac_ir_builder::value::Value;
 use zakac_ir_builder::value::compare;
 use zakac_ir_builder::value::convert;
@@ -1349,6 +1351,7 @@ impl<'s> FuncGen<'s>
     /// * `els` - Statements when it does not.
     fn if_stmt(&mut self, cond: &Expr, then: &[Stmt], els: &[Stmt])
     {
+        ret_if!(let Some(t) = switch::table(cond, then, els), self.table_stmt(&t));
         let other = self.code.label();
         self.expr(cond);
         self.code.jump_if_false(other);
@@ -1358,6 +1361,36 @@ impl<'s> FuncGen<'s>
         do_if!(!ends_in_jump(then), self.code.jump(end));
         self.code.bind(other);
         self.block(els);
+        self.code.bind(end);
+    }
+
+    /// Generate a switch through a table: the row is the subject less the
+    /// smallest case, wrapped to the kind of the subject, and the default
+    /// statements stand right after the `jump` op of the last row.
+    ///
+    /// # Arguments
+    ///
+    /// * `t` - The table.
+    fn table_stmt(&mut self, t: &Table<'_>)
+    {
+        self.expr(t.subject);
+        self.op(Op::Push(t.low));
+        self.op(Op::Wrap(InfixOp::Sub));
+        self.op(Op::JumpTable(t.rows.len() as u32));
+        let arms: Vec<Label> = t.arms.iter().map(|_| self.code.label()).collect();
+        let (default, end) = (self.code.label(), self.code.label());
+        let target = |row: &Option<usize>| row.map_or(default, |a| arms[a]);
+        let targets: Vec<Label> = t.rows.iter().map(target).collect();
+        do_for!(label in targets, self.code.jump(label));
+        self.code.bind(default);
+        self.block(t.default);
+        do_if!(!ends_in_jump(t.default), self.code.jump(end));
+        for (label, (_, stmts)) in arms.into_iter().zip(&t.arms)
+        {
+            self.code.bind(label);
+            self.block(stmts);
+            do_if!(!ends_in_jump(stmts), self.code.jump(end));
+        }
         self.code.bind(end);
     }
 

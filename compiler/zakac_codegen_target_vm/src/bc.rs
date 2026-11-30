@@ -242,6 +242,11 @@ pub enum Op
     JumpIfFalse(u32),
     /// Pop a boolean; go to the op at this index when it is true.
     JumpIfTrue(u32),
+    /// Pop an integer, the row: the bits of its width as an unsigned number.
+    /// The `jump` ops of the table follow, this count of them; a row below
+    /// the count goes to the op of the `jump` at that row, a larger one to
+    /// the op right after the table.
+    JumpTable(u32),
     /// Call the function at this index of [`Module::funcs`]; the arguments
     /// are on the stack, the last one on top. For a list or struct result,
     /// the address of the caller's slot for it sits under the arguments.
@@ -706,6 +711,7 @@ impl Op
             Op::GlobalAddr(n) => format!("g{n}"),
             Op::Convert(kind) => kind.name(),
             Op::Jump(t) | Op::JumpIfFalse(t) | Op::JumpIfTrue(t) => format!("@{t}"),
+            Op::JumpTable(n) => n.to_string(),
             Op::Call(f)
             | Op::Spawn(f)
             | Op::FnAddr(f)

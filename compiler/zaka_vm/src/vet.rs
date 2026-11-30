@@ -263,6 +263,9 @@ enum Flow
     Goto(u32),
     /// To this op or the next.
     Branch(u32),
+    /// To one of the ops after it: the `jump` ops of a table, this count of
+    /// rows, or the op after them.
+    Table(u32),
     /// Nowhere: the call or the run ends.
     End,
 }
@@ -282,6 +285,7 @@ fn flow(op: Op) -> Flow
     {
         Op::Jump(t) => Flow::Goto(t),
         Op::JumpIfFalse(t) | Op::JumpIfTrue(t) => Flow::Branch(t),
+        Op::JumpTable(rows) => Flow::Table(rows),
         Op::Ret | Op::Halt { .. } | Op::Trap(_) => Flow::End,
         _ => Flow::Next,
     }
@@ -605,6 +609,10 @@ impl Paths<'_, '_>
                 self.reach(t, stack.clone())?;
                 self.reach(pc + 1, stack)
             }
+            Flow::Table(rows) =>
+            {
+                (1..=rows + 1).try_for_each(|i| self.reach(pc + i, stack.clone()))
+            }
             Flow::End => Ok(()),
         }
     }
@@ -713,6 +721,7 @@ impl Paths<'_, '_>
             Op::Convert(kind) => self.kinded(kind, &[U], Some(class_of(kind))),
             Op::Jump(_) => Ok(effect(&[], None)),
             Op::JumpIfFalse(_) | Op::JumpIfTrue(_) => Ok(effect(&[Class::Bool], None)),
+            Op::JumpTable(_) => Ok(effect(&[I], None)),
             Op::Call(f) => self.call(f),
             Op::Spawn(f) => self.spawn(f),
             Op::Wait(kind) => Ok(call_effect(vec![I], kind)),

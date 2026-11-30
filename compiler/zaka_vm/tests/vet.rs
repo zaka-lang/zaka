@@ -118,6 +118,21 @@ fn a_jump_past_the_end_is_rejected()
     assert!(fault.reason.contains("past the end"), "{fault}");
 }
 
+/// A table that names more rows than the ops after it fails the check.
+#[test]
+fn a_table_past_the_end_is_rejected()
+{
+    let mut module = sample("control/switch_tables.zaka");
+    let found = module.funcs.iter_mut().find_map(|f| {
+        let at = f.code.iter().position(|o| matches!(o, Op::JumpTable(_)));
+        at.map(|at| (f, at))
+    });
+    let (func, at) = found.expect("a switch through a table");
+    func.code[at] = Op::JumpTable(func.code.len() as u32);
+    let fault = rejected(&module);
+    assert!(fault.reason.contains("past the end"), "{fault}");
+}
+
 /// A function that returns the address of its result, its load cut out,
 /// fails the check.
 #[test]

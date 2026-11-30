@@ -1,5 +1,6 @@
 //! The lowering of statements, as the C target writes them.
 
+use cranelift_codegen::ir::Block;
 use cranelift_codegen::ir::InstBuilder;
 use cranelift_codegen::ir::MemFlagsData;
 use cranelift_codegen::ir::Value;
@@ -19,6 +20,8 @@ use zakac_ir_builder::ir::PrintValue;
 use zakac_ir_builder::ir::RingsAct;
 use zakac_ir_builder::ir::Stmt;
 use zakac_ir_builder::ir::fresh_text;
+use zakac_ir_builder::switch;
+use zakac_ir_builder::switch::Table;
 use zakac_rust_sugars::do_if;
 use zakac_rust_sugars::ret_if;
 use zakac_rust_sugars::tern;
@@ -789,6 +792,7 @@ impl<M: Module> FnGen<'_, '_, M>
         &mut self, cond: &zakac_ir_builder::ir::Expr, then: &[Stmt], els: &[Stmt],
     )
     {
+        ret_if!(let Some(t) = switch::table(cond, then, els), self.table_stmt(&t));
         let c = self.expr(cond);
         let (t, e, after) =
             (self.b.create_block(), self.b.create_block(), self.b.create_block());
@@ -798,6 +802,33 @@ impl<M: Module> FnGen<'_, '_, M>
         self.jump(after);
         self.enter_block(e);
         self.braced(els);
+        self.jump(after);
+        self.enter_block(after);
+    }
+
+    /// Lower a switch through a table: Cranelift picks a jump table or a
+    /// tree of tests for the values of the cases.
+    ///
+    /// # Arguments
+    ///
+    /// * `t` - The table.
+    fn table_stmt(&mut self, t: &Table<'_>)
+    {
+        let subject = self.expr(t.subject);
+        let (default, after) = (self.b.create_block(), self.b.create_block());
+        let blocks: Vec<Block> = t.arms.iter().map(|_| self.b.create_block()).collect();
+        let cases = t.values(self.s.platform());
+        let cases: Vec<(u128, Block)> =
+            cases.into_iter().map(|(v, arm)| (v, blocks[arm])).collect();
+        self.switch(subject, &cases, default);
+        for (block, (_, stmts)) in blocks.into_iter().zip(&t.arms)
+        {
+            self.enter_block(block);
+            self.braced(stmts);
+            self.jump(after);
+        }
+        self.enter_block(default);
+        self.braced(t.default);
         self.jump(after);
         self.enter_block(after);
     }
