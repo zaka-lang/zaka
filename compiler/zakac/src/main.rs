@@ -2,6 +2,7 @@ mod build;
 mod cli;
 mod debug_script;
 mod fetch;
+mod recorder;
 mod repl;
 
 use zakac_cli_common::executable_main;

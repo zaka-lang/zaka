@@ -620,8 +620,9 @@ and on a terminal a line that needs a right asks for it (see
 [Permissions](../vm/running.md#permissions)). With input from a pipe, a line that reads
 standard input takes the line after it. When the whole session runs again, the lines
 before the new one run in storage: their writes do not reach the disk a second time, and
-a read of standard input or of a file in them gives the end of the input or an error, so
-a variable that took such a read holds that result from then on. A session cannot call C,
+a read of standard input in them gives the line it took the first time. A read of a file
+in them gives an error, so a variable that took such a read holds that result from then
+on. A session cannot call C,
 since a run again would call it twice.
 
 ## lsp

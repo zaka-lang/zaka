@@ -212,8 +212,8 @@ fn the_globals_of_imported_files_live_on_into_later_chunks()
 
 /// A chunk reads standard input and the files with the rights of the flags;
 /// when a later chunk makes the session run again, the earlier chunks run
-/// in storage, so the line those chunks wrote is not written twice, and the
-/// line read there comes back as the end of the input.
+/// in storage, so the line those chunks wrote is not written twice, and a
+/// read there gives the line it took the first time.
 #[test]
 fn a_chunk_reaches_stdin_and_the_files_and_a_run_again_repeats_neither()
 {
@@ -253,7 +253,7 @@ hello
         ["အောင်မြင်သည့်သတင်း", "ရလဒ်ကောင်း(\"hello\")", "၄", "ရလဒ်ကောင်း(\"က\")"],
         "{err}"
     );
-    assert!(lines[4].starts_with("အမှားအယွင်း("), "{out}");
+    assert_eq!(lines[4], "ရလဒ်ကောင်း(\"hello\")", "{out}");
     assert_eq!(written.unwrap(), "က");
 }
 

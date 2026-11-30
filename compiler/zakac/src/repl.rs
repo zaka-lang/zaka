@@ -9,7 +9,6 @@ use rustyline::error::ReadlineError;
 use zaka_host::Gate;
 use zaka_host::Grants;
 use zaka_host::MemWorld;
-use zaka_host::TermWorld;
 use zaka_vm::cli::run_gate;
 use zaka_vm::machine::HostData;
 use zaka_vm::machine::Machine;
@@ -53,6 +52,8 @@ use zakac_semcheck::semcheck::SemcheckOptions;
 use zakac_span::filename::FileName;
 use zakac_span::source_map::SourceMap;
 
+use crate::recorder::Recorder;
+
 /// Whether a chunk marks code at its top level to run when its block ends.
 ///
 /// # Arguments
@@ -93,6 +94,11 @@ struct Session
     machine: Option<Machine>,
     /// The globals of the module the VM ran last, as lowered.
     slots: Vec<ir::Slot>,
+    /// The lines of standard input the kept chunks read, which a run again of
+    /// the session reads in their place.
+    read: String,
+    /// The world of the chunks, which keeps the lines the running chunk reads.
+    world: Recorder,
 }
 
 /// A compile of the session with a chunk.
@@ -211,11 +217,15 @@ impl Session
         let _ = write_diagnostics(io.stderr, &compiled.sm, &diags);
         ret_if!(compiled.emitted.module.is_none());
         let checked = &compiled.emitted.borrowchecked.lowered.checked;
+        self.world.lines.lock().unwrap_or_else(|e| e.into_inner()).clear();
         let ran = self.go_on(checked, from, &compiled.sm, io);
         let text = (compiled.base, from);
         let ran =
             ran.unwrap_or_else(|| self.run_all(checked, text, gate, &compiled.sm, io));
-        do_if!(ran, self.kept.push_str(chunk));
+        ret_if!(!ran);
+        self.kept.push_str(chunk);
+        let read = self.world.lines.lock().unwrap_or_else(|e| e.into_inner());
+        self.read.push_str(&read);
     }
 
     /// Run the chunk on the kept VM, when the module of the session extends
@@ -285,11 +295,12 @@ impl Session
         let (slots, module) = session_module(checked, base);
         let mut machine = Machine::new(module, RunOptions::default());
         machine.set_host(&HostData::program(FILE_NAME));
-        machine.set_world(Box::new(MemWorld::builder().build()));
+        machine
+            .set_world(Box::new(MemWorld::builder().input(self.read.as_str()).build()));
         machine.set_gate(Gate::new(Grants { ffi: false, ..Grants::all() }));
         let chunk = (from, checked.program.span.hi.as_u32());
         do_while!(machine.running() && !in_chunk(&machine, chunk), let _ = machine.step());
-        machine.set_world(Box::new(TermWorld));
+        machine.set_world(Box::new(self.world.clone()));
         machine.set_gate(gate.clone());
         let mut out = Vec::new();
         let ran = drive(&mut machine, &mut out, &mut |_, _| {});

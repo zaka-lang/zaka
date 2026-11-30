@@ -55,7 +55,10 @@ static texts and lists of the new module get blocks of their own, and the old on
 for the values that point at them. The REPL clones the machine before each chunk and goes
 back to the clone when the chunk traps. When the REPL runs the whole session again, it runs the earlier
 chunks on a world in storage, stepping until the next operation is code of the new chunk
-(`in_chunk`), then sets the terminal world and the rights of the session and runs on.
+(`in_chunk`), then sets the terminal world and the rights of the session and runs on. The
+terminal world of the session (`Recorder`, `zakac/src/recorder.rs`) keeps each line a chunk
+reads; the lines of the kept chunks are the input of the world in storage, so a read
+there takes the same line again.
 
 `zakac test` lives in `zaka_vm/src/test_run.rs` (`ZakaTest`). It walks the paths into a
 sorted list of `.zaka` files, loads each file with its imports, and finds the [test
