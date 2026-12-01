@@ -228,6 +228,25 @@ pub fn file_uri(path: &Path) -> Option<Uri>
     return Uri::parse(&format!("file://{}", path.display())).ok();
 }
 
+/// The path of a file from its address.
+///
+/// # Arguments
+///
+/// * `uri` - The address, a `file:` one.
+///
+/// # Returns
+///
+/// The path, or `None` for an address of no file.
+pub fn uri_path(uri: &Uri) -> Option<PathBuf>
+{
+    #[cfg(not(target_arch = "wasm32"))]
+    return uri.to_file_path().ok();
+    // The browser has no file paths of its own; the path stands as written,
+    // as `file_uri` writes it.
+    #[cfg(target_arch = "wasm32")]
+    return uri.as_str().strip_prefix("file://").map(PathBuf::from);
+}
+
 /// The replica of a module of the stdlib in the cache folder of the user,
 /// written when it is missing or differs from the source the compiler carries,
 /// so a declaration of the stdlib has a file the editor can open.

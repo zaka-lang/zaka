@@ -606,3 +606,68 @@ fn formatting_replaces_the_whole_text()
     let file = check("broken.zaka", broken, Buffers::default());
     assert_eq!(zakac_lsp::format::formatting(&file, &options), None);
 }
+
+/// A session as the worker of the browser drives it, with the defaults of a
+/// project.
+fn session() -> zakac_lsp::session::Session
+{
+    zakac_lsp::session::Session::new(|_| Default::default(), |_| Default::default())
+}
+
+/// The URI of a file of the test folder, as JSON text.
+fn uri_of(name: &str) -> String
+{
+    Uri::from_file_path(folder().join(name)).unwrap().to_string()
+}
+
+/// The message that opens a file.
+fn did_open(name: &str, text: &str) -> serde_json::Value
+{
+    serde_json::json!({ "jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
+        "textDocument": { "uri": uri_of(name), "languageId": "zaka", "version": 1,
+            "text": text } } })
+}
+
+#[test]
+fn a_session_answers_initialize_and_unknown_methods()
+{
+    let mut s = session();
+    let init = serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": { "capabilities": {} } });
+    let sent = s.message(init);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0]["id"], 1);
+    assert_eq!(sent[0]["result"]["capabilities"]["hoverProvider"], true);
+    let odd = serde_json::json!({ "jsonrpc": "2.0", "id": 2, "method": "zaka/none" });
+    let sent = s.message(odd);
+    assert_eq!(sent[0]["error"]["code"], zakac_lsp::session::METHOD_NOT_FOUND);
+}
+
+#[test]
+fn a_session_sends_the_diagnostics_of_an_opened_file()
+{
+    let text = "ပရိုဂရမ်သည် အောက်ပါတို့ကို လုပ်ဆောင်မည်။\nမရှိသောအမည် ကို ပြသမည်။\nပရိုဂရမ် ပြီးဆုံးပါပြီး။\n";
+    let sent = session().message(did_open("session.zaka", text));
+    let note = sent.iter().find(|m| m["method"] == "textDocument/publishDiagnostics");
+    let note = note.expect("diagnostics");
+    assert_eq!(note["params"]["uri"], uri_of("session.zaka"));
+    assert_eq!(note["params"]["diagnostics"][0]["code"], "ZK0301");
+}
+
+#[test]
+fn a_session_reads_an_import_from_the_files_the_client_gave()
+{
+    let lib = "အများသုံးနိုင်သော ကိန်းရှင် အကြိမ် သည် ကိန်းပြည့် တစ်ခု ဖြစ်၍ တန်ဖိုးသည် ကနဦးတန်ဖိုး \
+               ဖြစ်ပါစေ။\n";
+    let text = "\"lib/given.zaka\" မှ အကြိမ် ကို ထည့်သွင်းမည်။\nပရိုဂရမ်သည် အောက်ပါတို့ကို \
+                လုပ်ဆောင်မည်။\nအကြိမ် ကို ပြသမည်။\nပရိုဂရမ် ပြီးဆုံးပါပြီး။\n";
+    let mut s = session();
+    let files = serde_json::json!({ "jsonrpc": "2.0", "method": "zaka/files", "params": {
+        "files": [{ "uri": uri_of("lib/given.zaka"), "text": lib }] } });
+    let given = s.message(files);
+    assert!(given.is_empty(), "a given file is not checked on its own: {given:?}");
+    let sent = s.message(did_open("given_main.zaka", text));
+    let note = sent.iter().find(|m| m["params"]["uri"] == uri_of("given_main.zaka"));
+    let diagnostics = &note.expect("diagnostics")["params"]["diagnostics"];
+    assert_eq!(diagnostics.as_array().map(Vec::len), Some(0), "{diagnostics}");
+}

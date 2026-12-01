@@ -11,6 +11,7 @@ pub mod names;
 pub mod outline;
 #[cfg(feature = "server")]
 pub mod server;
+pub mod session;
 pub mod tokens;
 
 zakac_i18n::init!();
