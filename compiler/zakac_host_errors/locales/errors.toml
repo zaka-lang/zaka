@@ -81,6 +81,9 @@ en = "the native target builds for x86_64, aarch64 and riscv64, not for %{arch}:
 [errors.runtime_not_carried]
 en = "this zakac carries no runtime lib for the ABI %{abi}: build zakac with the Rust target of that ABI installed (for a Windows ABI, with its C tools too), or give another --target-abi"
 
+[errors.isolated_without_lib]
+en = "--threads isolated gives each thread that calls a C lib globals of its own, so it needs --emit lib"
+
 [errors.host_ffi_not_carried]
 en = "this zakac carries no runtime lib for --libffi host, since the host it was built on had no libffi: install libffi and its pkg-config file, then build zakac again, or give --libffi embedded"
 

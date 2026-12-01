@@ -58,6 +58,7 @@ abi 1
 # define zk_text_list zk_rt_abi1_text_list
 # define zk_text_of_c zk_rt_abi1_text_of_c
 # define zk_text_from_c zk_rt_abi1_text_from_c
+# define zk_lib_globals zk_rt_abi1_lib_globals
 # define zk_lib_lock zk_rt_abi1_lib_lock
 # define zk_lib_unlock zk_rt_abi1_lib_unlock
 # define zk_lib_open zk_rt_abi1_lib_open
@@ -465,6 +466,7 @@ void zk_host_parse_float ( uint8_t * slot , const struct zk_kind * ret , const u
 void zk_text_list ( uint8_t * at , int32_t count , char * * items ) ;
 void zk_text_of_c ( uint8_t * out , const char * s , uint32_t site ) ;
 void zk_text_from_c ( uint8_t * out , size_t size , size_t ok_at , const char * s , uint32_t site ) ;
+uint8_t * zk_lib_globals ( const uint8_t * mark , size_t size , void ( * drop ) ( uint8_t * ) , int32_t * fresh ) ;
 void zk_lib_lock ( struct zk_lib * lib ) ;
 void zk_lib_unlock ( struct zk_lib * lib ) ;
 struct zk_lib * zk_lib_open ( struct zk_lib * * home , const struct zk_program * program , void ( * leave ) ( int32_t ) , const char * name , const struct zk_trap_info * * slot , zk_lib_guard_fn guard , uint32_t level ) ;

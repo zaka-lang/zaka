@@ -54,6 +54,9 @@ en = "note: set %{var}=full to list each call, or %{var}=0 to leave the calls ou
 [target_c.lib_name]
 en = "The name of a C lib in the names C calls (zk_reset_<name>, zk_last_trap_from_<name>) and in the names it links under: ASCII letters, digits and _; the name of its files when not given."
 
+[target_c.threads]
+en = "How the threads that call a C lib share its globals: locked, one set of globals, with the calls that write them under the lock of the lib; or isolated, a set of globals for each thread, set on its first call and dropped when it ends, so each call runs with no lock."
+
 [target_c.libffi]
 en = "The libffi the runtime calls C through: embedded, the one built into the runtime lib; or host, the libffi of the host, which the link names with -lffi (and the header comment and the pkg-config file of a C lib with it)."
 

@@ -1,0 +1,14 @@
+// with --threads isolated, each thread that calls the lib gets globals of its
+// own: the count starts at the value of the top-level statements on each
+// thread, and the text a thread grows goes when the thread ends
+ကိန်းရှင် စမှတ် သည် ၁၀၀ ဖြစ်ပါစေ။
+ကိန်းရှင် ရေ သည် စမှတ် ဖြစ်ပါစေ။
+ကိန်းရှင် မှတ် သည် "" ဖြစ်ပါစေ။
+
+တိုး ဟူသော လုပ်ဆောင်ချက် သည် "bump" အမည်ဖြင့် ပြင်ပမှ ခေါ်ဆိုနိုင်သော လုပ်ဆောင်ချက်ဖြစ်၍
+ခြား ဟူသော ကိန်းပြည့် တစ်ခု ကို လက်ခံပြီး
+အောက်ပါတို့ကို လုပ်ဆောင်ကာ ကိန်းပြည့် တစ်ခု ကို ပြန်ပေးမည်။
+ရေ ကို ရေ + ခြား ဟု ထားမည်။
+မှတ် ကို မှတ် + "x" ဟု ထားမည်။
+ရေ ကို ပြန်ပေးမည်။
+လုပ်ဆောင်စရာများ ပြီးဆုံးပါပြီး။

@@ -219,6 +219,14 @@ Cranelift code calls each function of the runtime under its linked name
 (`LibNames::held`, then `symbol_mut`), the same as `zaka_lib_names.h` maps them for the
 glue.
 
+A C lib of `--threads isolated` declares no data for its globals (`declare_isolated`):
+each takes an offset in the block of an OS thread (`Isolated::offsets`), and Cranelift
+defines `zk_lib_gs`, `zk_gs_set` and `zk_gs_drop` as the C target writes them
+(`define_isolated`). A function that the module has globals for calls `zk_lib_gs` at its
+start (`FnGen::gs`), and `addr_of` adds the offset of a global to that block; code with no
+block at hand calls `zk_lib_gs` where it reads the global. Such a lib has no debug info for
+its globals, since it declares no data for them.
+
 ## Tests
 
 | Test | What it checks |

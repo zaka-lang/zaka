@@ -101,6 +101,8 @@ const NO_DEFAULT_FLAGS_ARG: &str = "no_default_flags";
 pub const RUNTIME_LIB_ARG: &str = "runtime_lib";
 /// The flag that picks the libffi the runtime links: its own, or the host's.
 pub const LIBFFI_ARG: &str = "libffi";
+/// The flag that picks how the threads of a C lib share its globals.
+pub const THREADS_ARG: &str = "threads";
 
 /// The `zakac_codegen_target_c` command: the C target on its own.
 /// `zakac build --target c` runs the same build.
@@ -155,9 +157,11 @@ pub fn target_options(matches: &ArgMatches) -> TargetCOptions
         matches.try_get_one::<bool>(RELEASE_ARG).ok().flatten() == Some(&true);
     let abort = matches.try_get_one::<String>(TRAP_ARG).ok().flatten();
     let abort = abort.is_some_and(|t| t == "abort");
+    let isolated = matches.try_get_one::<String>(THREADS_ARG).ok().flatten();
+    let isolated = isolated.is_some_and(|t| t == "isolated");
     #[rustfmt::skip]
     let options = TargetCOptions::builder().checks(checks).max_depth(depth).max_heap(heap)
-        .debug_info(!release).trap_abort(abort).build();
+        .debug_info(!release).trap_abort(abort).isolated(isolated).build();
     options
 }
 
@@ -213,6 +217,7 @@ pub const TARGET_ARGS: &[&str] = &[
     NO_DEFAULT_FLAGS_ARG,
     RUNTIME_LIB_ARG,
     LIBFFI_ARG,
+    THREADS_ARG,
     LIB_NAME_ARG,
     RUNTIME_ARG,
     "allow-read",
@@ -270,6 +275,12 @@ pub fn attach_target_args(cmd: clap::Command) -> clap::Command
         .long("lib-name")
         .value_name("NAME")
         .help(t!("target_c.lib_name"));
+    let threads = Arg::new(THREADS_ARG)
+        .long("threads")
+        .value_name("MODE")
+        .help(t!("target_c.threads"))
+        .value_parser(["locked", "isolated"])
+        .default_value("locked");
     let runtime = Arg::new(RUNTIME_ARG)
         .long("runtime")
         .value_name("MODE")
@@ -277,11 +288,12 @@ pub fn attach_target_args(cmd: clap::Command) -> clap::Command
         .value_parser(PossibleValuesParser::new(words::<RuntimeLink>()))
         .default_value("embedded");
     let cmd = cmd.arg(cache).arg(checks).arg(depth).arg(heap).arg(trap).arg(lib_name);
-    attach_toolchain_args(cmd.arg(runtime))
+    attach_toolchain_args(cmd.arg(runtime).arg(threads))
 }
 
 /// How a C lib build carries the runtime, from `--runtime`, or the error of
-/// a mode other than `embedded` for a build that writes no lib.
+/// a mode other than `embedded`, or of `--threads isolated`, for a build that
+/// writes no lib.
 ///
 /// # Arguments
 ///
@@ -295,6 +307,9 @@ pub fn runtime_link(matches: &ArgMatches, lib: bool) -> Result<RuntimeLink, Erro
 {
     let given = matches.try_get_one::<String>(RUNTIME_ARG).ok().flatten();
     let mode: RuntimeLink = given.and_then(|m| m.parse().ok()).unwrap_or_default();
+    let threads = matches.try_get_one::<String>(THREADS_ARG).ok().flatten();
+    let isolated = threads.is_some_and(|t| t == "isolated");
+    ret_if!(isolated && !lib, Err(Error::IsolatedWithoutLib));
     ret_if!(lib || mode == RuntimeLink::Embedded, Ok(mode));
     Err(Error::RuntimeWithoutLib { mode: mode.to_string() })
 }

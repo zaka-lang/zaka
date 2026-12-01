@@ -108,6 +108,9 @@ pub struct FnGen<'s, 'm, M: Module>
     refs: HashMap<FuncId, FuncRef>,
     /// The global value of each piece of data the code reads.
     gvs: HashMap<DataId, GlobalValue>,
+    /// The block of the globals of the calling thread, in a lib of `--threads
+    /// isolated`, once the function found it.
+    gs: Option<Value>,
 }
 
 impl<'s, 'm, M: Module> FnGen<'s, 'm, M>
@@ -135,7 +138,7 @@ impl<'s, 'm, M: Module> FnGen<'s, 'm, M>
         #[rustfmt::skip]
         return FnGen { s, b, func: None, homes: Vec::new(), ret_ptr: None, loops: Vec::new(),
             last_site: None, expr_span: None, live: true, reached: HashSet::from([first]), refs: HashMap::new(),
-            gvs: HashMap::new() };
+            gvs: HashMap::new(), gs: None };
     }
 
     /// Seal each block and end the function.
@@ -640,6 +643,13 @@ impl<'s, 'm, M: Module> FnGen<'s, 'm, M>
         let ptr = self.s.ptr;
         match p
         {
+            Place::Global(n) if self.s.isolated.is_some() =>
+            {
+                let base = self.gs.unwrap_or_else(|| self.call_gs());
+                let offset =
+                    self.s.isolated.as_ref().map_or(0, |i| i.offsets[n as usize]);
+                self.b.ins().iadd_imm_s(base, offset)
+            }
             Place::Global(n) =>
             {
                 let id = self.s.globals[n as usize];
@@ -733,6 +743,10 @@ impl<'s, 'm, M: Module> FnGen<'s, 'm, M>
     pub fn func(&mut self, n: u32, f: &'m Func)
     {
         self.func = Some(f);
+        // The start of the function finds the block of the globals of a lib
+        // of `--threads isolated` once, for each global the function reaches.
+        let globals = self.s.isolated.is_some() && !self.s.module.globals.is_empty();
+        do_if!(globals, self.gs = Some(self.call_gs()));
         let first = self.b.current_block().expect("the first block");
         let mut params = self.b.block_params(first).to_vec().into_iter();
         let blob_ret = f.ret.is_some_and(is_blob);
@@ -854,7 +868,71 @@ impl<'s, 'm, M: Module> FnGen<'s, 'm, M>
     /// long as the lib.
     pub fn lib_init(&mut self)
     {
+        // With `--threads isolated`, the first use of the block of a thread
+        // sets its globals.
+        do_if!(self.s.isolated.is_some(), _ = self.call_gs());
+        do_if!(self.s.isolated.is_none(), self.block(init_stmts(self.s.module)));
+        ret_if!(!self.live);
+        self.b.ins().return_(&[]);
+    }
+
+    /// The block of the globals of the calling thread: a call of `zk_lib_gs`.
+    ///
+    /// # Returns
+    ///
+    /// The address of the block.
+    fn call_gs(&mut self) -> Value
+    {
+        let get = self.s.isolated.as_ref().expect("isolated globals").get;
+        let r = self.func_ref(get);
+        let inst = self.b.ins().call(r, &[]);
+        self.b.inst_results(inst)[0]
+    }
+
+    /// The code of `zk_lib_gs`: the block of the globals of the calling
+    /// thread from the runtime, set when the runtime made it new.
+    pub fn globals_get(&mut self)
+    {
+        let iso = self.s.isolated.as_ref().expect("isolated globals");
+        let (mark, size, set, drop) = (iso.mark, iso.size, iso.set, iso.drop);
+        let ptr = self.s.ptr;
+        let fresh_slot = self.slot(4, 4);
+        let fresh = self.b.ins().stack_addr(ptr, fresh_slot, 0);
+        let mark = self.data(mark);
+        let size = self.b.ins().iconst(ptr, i64::from(size));
+        let drop_ref = self.func_ref(drop);
+        let drop = self.b.ins().func_addr(ptr, drop_ref);
+        let params = [ptr, ptr, ptr, ptr];
+        let args = [mark, size, drop, fresh];
+        let base = self.rt("zk_lib_globals", &params, &[ptr], &args).expect("a block");
+        let made = self.load(types::I32, fresh);
+        self.when(made, |g| {
+            let r = g.func_ref(set);
+            g.b.ins().call(r, &[base]);
+        });
+        self.b.ins().return_(&[base]);
+    }
+
+    /// The code of the function that sets the globals in a new block of a
+    /// thread: the top-level statements.
+    pub fn globals_set(&mut self)
+    {
+        let first = self.b.current_block().expect("the first block");
+        self.gs = self.b.block_params(first).first().copied();
         self.block(init_stmts(self.s.module));
+        ret_if!(!self.live);
+        self.b.ins().return_(&[]);
+    }
+
+    /// The code of the function that drops the values of the globals of a
+    /// block when its thread ends: the drops that end the top-level
+    /// statements.
+    pub fn globals_drop(&mut self)
+    {
+        let first = self.b.current_block().expect("the first block");
+        self.gs = self.b.block_params(first).first().copied();
+        let main = &self.s.module.main;
+        self.block(&main[init_stmts(self.s.module).len()..]);
         ret_if!(!self.live);
         self.b.ins().return_(&[]);
     }

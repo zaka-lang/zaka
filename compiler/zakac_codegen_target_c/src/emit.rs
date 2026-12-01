@@ -207,7 +207,10 @@ pub fn emit(
         .build();
     let mut units = vec![String::new(); files.len().max(1)];
     let unit_of = |lo| files.iter().rposition(|f| f.start_pos <= lo).unwrap_or(0);
-    for (n, g) in module.globals.iter().enumerate()
+    // With `--threads isolated` the globals are fields of the block of each
+    // thread, which `zk_lib_gs` gives.
+    let globals = module.globals.iter().enumerate().filter(|_| !options.isolated);
+    for (n, g) in globals
     {
         shared.span = g.span;
         let decl = shared.decl(&global_name(n as u32), g.kind, &g.name);
@@ -220,7 +223,9 @@ pub fn emit(
     }
     let start = FnGen::new(&mut shared, None);
     let main = tern!(options.lib, start.lib_init(), start.main());
-    let exports = exported(module);
+    let mut exports = exported(module);
+    // Each thread holds globals of its own, so no call needs the lock.
+    do_if!(options.isolated, exports.iter_mut().for_each(|e| e.free = true));
     let shapes: Vec<Option<usize>> =
         exports.iter().map(|e| shared.cb_shape(e.kind)).collect();
     do_if!(shapes.contains(&None), _ = shared.missing(EXPORT_KINDS));
@@ -320,6 +325,10 @@ fn unit_file(n: usize, name: &str, text: &str) -> CFile
 ///
 /// The name.
 pub fn global_name(n: u32) -> String { format!("zk_g{n}") }
+
+/// The first line of a function that reaches a global of `--threads
+/// isolated`: the block of the calling thread.
+const GS_LINE: &str = "    zk_globals *zk_gs = zk_lib_gs();\n";
 
 /// The C name of a function.
 ///
@@ -688,11 +697,53 @@ impl Shared<'_>
              {bits}, \"--platform-bits must equal the width of an address\");\n\n"
         );
         let module = self.module;
+        ret_if!(self.options.isolated, self.isolated_header(out));
         for (n, g) in module.globals.iter().enumerate()
         {
             let decl = self.bare_decl(&global_name(n as u32), g.kind, &g.name);
             let _ = writeln!(out, "extern {decl};");
         }
+        self.header_rest(out)
+    }
+
+    /// The shared header of a lib of `--threads isolated`: the globals as the
+    /// fields of the block of a thread, and `zk_lib_gs`, which gives the block
+    /// of the calling thread, then the rest of the header.
+    ///
+    /// # Arguments
+    ///
+    /// * `out` - The header so far.
+    ///
+    /// # Returns
+    ///
+    /// The C text.
+    fn isolated_header(&mut self, mut out: String) -> String
+    {
+        out.push_str("typedef struct zk_globals\n{\n");
+        // C has no struct with no field.
+        do_if!(self.module.globals.is_empty(), out.push_str("    char zk_none;\n"));
+        for (n, g) in self.module.globals.iter().enumerate()
+        {
+            let decl = self.bare_decl(&format!("g{n}"), g.kind, &g.name);
+            let _ = writeln!(out, "    {decl};");
+        }
+        out.push_str("} zk_globals;\nzk_globals *zk_lib_gs(void);\n");
+        self.header_rest(out)
+    }
+
+    /// The rest of the shared header, after the globals: each function and
+    /// descriptor.
+    ///
+    /// # Arguments
+    ///
+    /// * `out` - The header so far.
+    ///
+    /// # Returns
+    ///
+    /// The C text.
+    fn header_rest(&mut self, mut out: String) -> String
+    {
+        let (module, bits) = (self.module, self.platform());
         for (n, f) in module.funcs.iter().enumerate()
         {
             let proto = self.signature(n as u32);
@@ -1003,6 +1054,10 @@ impl<'s, 'm> FnGen<'s, 'm>
     {
         match p
         {
+            Place::Global(n) if self.shared.options.isolated =>
+            {
+                format!("(zk_gs->g{n})")
+            }
             Place::Global(n) => global_name(n),
             Place::Local(n) => format!("l{n}"),
         }
@@ -1076,7 +1131,10 @@ impl<'s, 'm> FnGen<'s, 'm>
         let result = f.result.filter(|_| !returns && f.ret.is_some());
         do_if!(let Some(r) = result, self.give_back(&format!("l{r}"), f.ret));
         do_if!(!returns && result.is_none(), self.line("ZK_LEAVE();"));
-        format!("/* {} */\n{proto}\n{{\n{}}}\n\n", comment(&f.name), self.out)
+        // A function that reaches a global of `--threads isolated` finds the
+        // block of its thread once.
+        let gs = tern!(self.out.contains("zk_gs->"), GS_LINE, "");
+        format!("/* {} */\n{proto}\n{{\n{gs}{}}}\n\n", comment(&f.name), self.out)
     }
 
     /// Hand the result of the function back: a scalar as the C result, a
@@ -1169,11 +1227,45 @@ impl<'s, 'm> FnGen<'s, 'm>
     /// The C text of `main.c`.
     fn lib_init(mut self) -> String
     {
+        ret_if!(self.shared.options.isolated, self.isolated_init());
         self.line("ZK_HERE();");
         self.block(init_stmts(self.shared.module));
         format!(
             "#include \"{KINDS_HEADER}\"\n\nvoid zk_lib_init(void)\n{{\n{}}}\n",
             self.out
+        )
+    }
+
+    /// Generate the globals of a lib of `--threads isolated`: the function
+    /// that sets them in a new block of a thread (the top-level statements),
+    /// the one that drops their values when the thread ends, `zk_lib_gs`,
+    /// which gives the block of the calling thread and sets it on its first
+    /// use there, and `zk_lib_init`, which sets the globals of the thread of
+    /// the first call.
+    ///
+    /// # Returns
+    ///
+    /// The C text of `main.c`.
+    fn isolated_init(mut self) -> String
+    {
+        let main = &self.shared.module.main;
+        let init = init_stmts(self.shared.module);
+        self.line("ZK_HERE();");
+        self.block(init);
+        let set = std::mem::take(&mut self.out);
+        self.line("ZK_HERE();");
+        self.block(&main[init.len()..]);
+        let drop = std::mem::take(&mut self.out);
+        format!(
+            "#include \"{KINDS_HEADER}\"\n\nstatic const char zk_gs_mark = \
+             0;\n\nstatic void zk_gs_set(zk_globals *zk_gs)\n{{\n{set}}}\n\nstatic \
+             void zk_gs_drop(uint8_t *zk_block)\n{{\n    zk_globals *zk_gs = \
+             (zk_globals *)zk_block;\n    (void)zk_gs;\n{drop}}}\n\nzk_globals \
+             *zk_lib_gs(void)\n{{\n    int32_t zk_fresh = 0;\n    zk_globals *zk_gs = \
+             (zk_globals *)zk_lib_globals(\n        (const uint8_t *)&zk_gs_mark, \
+             sizeof(zk_globals), zk_gs_drop, &zk_fresh\n    );\n    if (zk_fresh) \
+             zk_gs_set(zk_gs);\n    return zk_gs;\n}}\n\nvoid zk_lib_init(void) {{ \
+             (void)zk_lib_gs(); }}\n"
         )
     }
 

@@ -154,6 +154,27 @@ pub struct Shared<'m, M: Module>
     /// Whether the code runs in this process, which has no C compiler for
     /// the guard of a thread.
     pub jit: bool,
+    /// The globals of a lib of `--threads isolated`, as fields of a block for
+    /// each thread; `None` for one set of globals in data.
+    pub isolated: Option<Isolated>,
+}
+
+/// The globals of a lib of `--threads isolated`: the offset of each in the
+/// block of a thread, and the functions that give, set and drop the block.
+pub struct Isolated
+{
+    /// The offset of each global in the block.
+    pub offsets: Vec<i64>,
+    /// The size of the block.
+    pub size: u32,
+    /// The data whose address tells the lib apart for the runtime.
+    pub mark: DataId,
+    /// `zk_lib_gs`: the block of the calling thread, set on its first use.
+    pub get: FuncId,
+    /// The function that sets the globals in a new block.
+    pub set: FuncId,
+    /// The function that drops the values of the globals of a block.
+    pub drop: FuncId,
 }
 
 impl<M: Module> Shared<'_, M>
@@ -467,7 +488,8 @@ pub fn emit<M: Module>(
         sites: vec![(0, 0, 0)], site_index: HashMap::new(), missing: None, next_data: 0,
         ckinds: HashMap::new(), ffi_shapes: HashMap::new(), c_fns: HashMap::new(),
         cb_shapes: Vec::new(), lines: Vec::new(), unwinds: Vec::new(), steps: Vec::new(), map_steps: Vec::new(), round_steps: Vec::new(),
-        jit: main_name == "zk_main", safe_points: starts_threads(module), light: light_fns(module) };
+        jit: main_name == "zk_main", safe_points: starts_threads(module), light: light_fns(module),
+        isolated: None };
     declare_program(&mut s);
     let mut fctx = FunctionBuilderContext::new();
     let mut clif = String::new();
@@ -501,6 +523,7 @@ pub fn emit<M: Module>(
         tern!(lib, g.lib_init(), g.main(table))
     });
     clif.push_str(&text);
+    clif.push_str(&define_isolated(&mut s, &mut fctx, want_clif));
     let exports = tern!(lib, exported(module), Vec::new());
     let made = exports.iter().map(|e| s.cb_shape(e.kind));
     do_if!(made.collect::<Vec<_>>().contains(&None), s.missing(EXPORT_KINDS));
@@ -630,6 +653,7 @@ fn declare_program<M: Module>(s: &mut Shared<'_, M>)
         s.funcs.push(id);
     }
     let platform = s.platform();
+    ret_if!(s.options.isolated && s.options.lib, declare_isolated(s));
     for (n, g) in s.module.globals.iter().enumerate()
     {
         let id =
@@ -641,6 +665,17 @@ fn declare_program<M: Module>(s: &mut Shared<'_, M>)
         define(s.m, id, blob).expect("a global");
         s.globals.push(id);
     }
+    declare_records(s);
+}
+
+/// Declare the record of each function, which the wrappers of a C lib call
+/// it through.
+///
+/// # Arguments
+///
+/// * `s` - The shared state.
+fn declare_records<M: Module>(s: &mut Shared<'_, M>)
+{
     for n in 0..s.module.funcs.len()
     {
         // The wrappers of a C lib call each function C can call through its
@@ -1095,4 +1130,83 @@ fn site_tables<M: Module>(
     b.align = 4;
     define(s.m, id, b)?;
     Ok((Some(id), Some(files)))
+}
+
+/// Declare the globals of a lib of `--threads isolated`: an offset in the
+/// block of a thread for each, the mark of the lib, and the functions that
+/// give, set and drop the block; then the records, as for each lib.
+///
+/// # Arguments
+///
+/// * `s` - The shared state.
+fn declare_isolated<M: Module>(s: &mut Shared<'_, M>)
+{
+    let platform = s.platform();
+    let mut size = 0u32;
+    let mut offsets = Vec::new();
+    for g in &s.module.globals
+    {
+        let align = g.kind.align(platform).max(1);
+        size = size.div_ceil(align) * align;
+        offsets.push(i64::from(size));
+        size += g.kind.size(platform).max(1);
+    }
+    let mark =
+        s.m.declare_data("zk_gs_mark", Linkage::Local, false, false).expect("a mark");
+    let mut blob = Blob::new();
+    blob.octets = vec![0];
+    define(s.m, mark, blob).expect("a mark");
+    let ptr = s.ptr;
+    let mut get_sig = s.m.make_signature();
+    get_sig.returns.push(AbiParam::new(ptr));
+    let mut block_sig = s.m.make_signature();
+    block_sig.params.push(AbiParam::new(ptr));
+    let mut declare = |name: &str, sig: &Signature| {
+        s.m.declare_function(name, Linkage::Local, sig)
+            .expect("a function of the globals")
+    };
+    let (get, set, drop) = (
+        declare("zk_lib_gs", &get_sig),
+        declare("zk_gs_set", &block_sig),
+        declare("zk_gs_drop", &block_sig),
+    );
+    s.isolated = Some(Isolated { offsets, size, mark, get, set, drop });
+    declare_records(s);
+}
+
+/// Define the functions of the globals of a lib of `--threads isolated`, when
+/// it has them.
+///
+/// # Arguments
+///
+/// * `s` - The shared state.
+/// * `fctx` - The context of the function builder.
+/// * `want_clif` - Whether to keep the CLIF text.
+///
+/// # Returns
+///
+/// The CLIF text of the functions.
+fn define_isolated<M: Module>(
+    s: &mut Shared<'_, M>, fctx: &mut FunctionBuilderContext, want_clif: bool,
+) -> String
+{
+    let Some(iso) = &s.isolated
+    else
+    {
+        return String::new();
+    };
+    let (get, set, drop) = (iso.get, iso.set, iso.drop);
+    let ptr = s.ptr;
+    let sig = |s: &mut Shared<'_, M>, param: bool, ret: bool| {
+        let mut sig = s.m.make_signature();
+        do_if!(param, sig.params.push(AbiParam::new(ptr)));
+        do_if!(ret, sig.returns.push(AbiParam::new(ptr)));
+        sig
+    };
+    let (get_sig, set_sig, drop_sig) =
+        (sig(s, false, true), sig(s, true, false), sig(s, true, false));
+    let mut text = define_fn(s, fctx, get, get_sig, want_clif, |g| g.globals_get());
+    text += &define_fn(s, fctx, set, set_sig, want_clif, |g| g.globals_set());
+    text += &define_fn(s, fctx, drop, drop_sig, want_clif, |g| g.globals_drop());
+    text
 }

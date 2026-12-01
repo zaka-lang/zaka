@@ -296,6 +296,10 @@ pub struct TargetCOptions
     /// default ends the thread alone.
     #[builder(default)]
     pub trap_abort: bool,
+    /// Whether each OS thread that calls a C lib gets globals of its own
+    /// (`--threads isolated`), so the calls of the lib run with no lock.
+    #[builder(default)]
+    pub isolated: bool,
 }
 
 impl Default for TargetCOptions

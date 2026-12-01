@@ -26,7 +26,7 @@ pub const NAMES_HEADER: &str = "zaka_lib_names.h";
 const NUMBERED: &[&str] = &["zk_f", "zk_r", "zk_g", "zk_k", "zk_cbs_", "zk_cbb_"];
 
 /// The other names a lib links under that C never calls.
-const FIXED: &[&str] = &[PROGRAM_TABLE, "zk_lib_init"];
+const FIXED: &[&str] = &[PROGRAM_TABLE, "zk_lib_init", "zk_lib_gs"];
 
 /// The names of a C lib.
 #[derive(Debug, Clone, PartialEq, Eq, Builder)]

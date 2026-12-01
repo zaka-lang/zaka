@@ -384,6 +384,19 @@ the slot of each lib it serves. A counted block records the count it counts in
 (`Head::owner`), a raw block of a lib with a cap goes in `RAW_OWNERS`, and a block the lib
 gives C counts in none.
 
+With `--threads isolated` (`TargetCOptions::isolated`) the globals are the fields of
+`zk_globals` in `zaka_kinds.h`, with no `zk_g<n>` of their own, and a place of a global
+reads `(zk_gs->g<n>)`. A function whose text reaches one starts with
+`zk_globals *zk_gs = zk_lib_gs();` (`GS_LINE`). `main.c` (`isolated_init`) holds
+`zk_gs_set`, the top-level statements on a new block, `zk_gs_drop`, the drops that end
+them, `zk_lib_gs`, and a `zk_lib_init` that calls it. `zk_lib_gs` asks the runtime for the
+block of the calling OS thread (`zk_lib_globals` in `zaka_runtime/src/lib_globals.rs`,
+told apart by the address of `zk_gs_mark`), which makes it zeroed on first use and flags
+it as new, and then sets it. The runtime keeps the blocks in a thread local whose destructor runs
+`zk_gs_drop` and frees each block when the OS thread ends; `zk_drop` reaches no thread
+local with a destructor, so it runs there. Each export takes `FREE_PARTS`, since no call
+shares a global with another thread.
+
 `zaka_runtime/src/exchange.rs` writes and reads the C form of a value (`zk_to_c`,
 `zk_from_c`): a plain list one cell at a time, each in its C form. A block it gives C
 starts `C_HEAD` (16) octets after a head with the data kind of its cells and their count,

@@ -692,6 +692,62 @@ fn a_call_that_waits_in_c_lets_another_thread_into_the_lib()
     }
 }
 
+/// What the C program that calls isolatedlib.zaka prints: each of four
+/// threads counts from the start value to 1100 on globals of its own, and the
+/// main thread keeps its own count.
+#[cfg(unix)]
+const ISOLATED_CALLS: &str = "\
+thread 1100
+thread 1100
+thread 1100
+thread 1100
+main 110
+";
+
+#[cfg(unix)]
+#[test]
+fn isolated_threads_each_hold_globals_of_their_own()
+{
+    let Some(cc) = host_cc()
+    else
+    {
+        return;
+    };
+    for backend in ["c", "native"]
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        build_named(dir, backend, "isolatedlib", &["--threads", "isolated"]);
+        let exe = dir.join("isolated_calls");
+        let mut cmd = cc.command();
+        cmd.args(["-std=c11", "-I"]).arg(dir).arg(c_inputs().join("isolated_calls.c"));
+        cmd.arg(dir.join(static_file("isolatedlib")))
+            .args(os_libs())
+            .args(["-lm", "-pthread"]);
+        ran(cmd.arg("-o").arg(&exe), "the link of isolated_calls.c");
+        let printed = ran_in_time(&exe);
+        assert_eq!(
+            printed, ISOLATED_CALLS,
+            "isolated threads with the {backend} backend"
+        );
+    }
+}
+
+#[test]
+fn isolated_threads_need_a_lib()
+{
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::copy(c_inputs().join("mathlib.zaka"), dir.path().join("mathlib.zaka"))
+        .unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_zakac"));
+    cmd.current_dir(dir.path()).env("ZAKAC_NO_CONFIG", "1");
+    cmd.args(["build", "--backend", "c", "--threads", "isolated", "mathlib.zaka"]);
+    let out = cmd.output().unwrap();
+    let told = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{told}");
+    assert!(told.contains("--threads isolated"), "{told}");
+}
+
 /// What the C program that calls freelib.zaka prints.
 #[cfg(unix)]
 const FREE_CALLS: &str = "\

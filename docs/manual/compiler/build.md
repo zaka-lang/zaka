@@ -106,6 +106,7 @@ flags](commands.md#options-of-the-compile-stages) and `--release`:
 | `--no-default-flags` | | off | leave out the default C flags `-O2 -w -ffp-contract=off` (`/nologo /O2 /w /fp:precise /utf-8 /MD` for MSVC); `-std=c11` remains |
 | `--lib-name` | `<NAME>` | the name of the files | the name of a C lib (`--emit lib`) in `zk_reset_<NAME>`, `zk_last_trap_from_<NAME>` and the names it links under: ASCII letters, digits and `_`, starting with a letter or `_`; a file name that C cannot use needs it |
 | `--runtime` | `embedded`, `shared` or `separate` | `embedded` | how a C lib (`--emit lib`) carries the runtime: inside its static and shared lib, as a shared runtime of its own beside them, or as a static runtime beside them; see [A C lib](#a-c-lib) |
+| `--threads` | `locked` or `isolated` | `locked` | how the threads that call a C lib (`--emit lib`) share its globals: one set under the lock of the lib, or a set for each thread; see [A C lib](#a-c-lib) |
 | `--libffi` | `embedded` or `host` | `embedded` | the libffi that the runtime calls C through: the one built into the runtime lib, or the host's, which the link names with `-lffi`; see [A C lib](#a-c-lib) |
 | `--runtime-lib` | `<FILE>` | the runtime lib that `zakac` carries | a runtime lib built for another target, with the OS libs it needs listed in `native-libs.txt` beside it; see [Cross builds](native.md#cross-builds) |
 | `--allow-read`, `--allow-write`, `--allow-env` | `[=<PATHS>]` or `[=<NAMES>]` | none | the rights the executable has, written into it, as `zakac run` grants them to a run |
@@ -345,6 +346,27 @@ Threads of C can call the lib:
 - C can call a function of the program on each thread. On a thread that waits in C, the
   call goes on as part of that call. On another thread it runs as a call of the lib, and a
   trap there stops the lib and gives C a result of zeros.
+
+### Globals for each thread
+
+With `--threads isolated`, each thread that calls the lib gets globals of its own, so no
+call takes the lock of the lib and the calls of each function run on several threads at
+once. A global then holds one value on each thread, not one value for the program.
+
+- The first call on a thread sets the globals of that thread: the top-level statements
+  run for it. When the thread ends, the values of its globals are dropped and their
+  storage is freed.
+- A trap fails its call alone, and the lib goes on. The globals of that thread keep what
+  the call wrote before the trap.
+- `zk_reset_<name>()` sets no global again: each thread keeps its own.
+- The flag needs `--emit lib`, since a program has one thread that starts it.
+- A light task that moves to another OS thread keeps the globals of the OS thread it
+  began on, until it calls into the lib again. A native lib gives no debug info for its
+  globals.
+
+```console
+$ zakac build --backend c --emit lib --threads isolated counter.zaka
+```
 
 ### Several libs in one program
 
