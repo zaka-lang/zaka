@@ -37,6 +37,7 @@ jobs:
             other: msvc
             msystem: UCRT64
             mingw: mingw-w64-ucrt-x86_64-gcc
+            mingw_ffi: mingw-w64-ucrt-x86_64-libffi
             mingw_bin: ucrt64
           - os: windows-latest
             arch: x86_64
@@ -44,6 +45,7 @@ jobs:
             other: gnu
             msystem: UCRT64
             mingw: mingw-w64-ucrt-x86_64-gcc
+            mingw_ffi: mingw-w64-ucrt-x86_64-libffi
             mingw_bin: ucrt64
           - os: windows-11-arm
             arch: aarch64
@@ -51,6 +53,7 @@ jobs:
             other: msvc
             msystem: CLANGARM64
             mingw: mingw-w64-clang-aarch64-clang
+            mingw_ffi: mingw-w64-clang-aarch64-libffi
             mingw_bin: clangarm64
           - os: windows-11-arm
             arch: aarch64
@@ -58,6 +61,7 @@ jobs:
             other: gnullvm
             msystem: CLANGARM64
             mingw: mingw-w64-clang-aarch64-clang
+            mingw_ffi: mingw-w64-clang-aarch64-libffi
             mingw_bin: clangarm64
     steps:
       - uses: actions/checkout@v4
@@ -72,7 +76,8 @@ jobs:
 
       # Windows has no gcc or clang on the PATH: MinGW from MSYS2 gives the GNU
       # ABI a compiler, and the Visual Studio of the runner gives MSVC its `cl`.
-      # The runtime lib carries its own libffi on each host.
+      # The runtime lib carries its own libffi on each host; the libffi of
+      # MSYS2 is the host libffi that `--libffi host` links in the tests.
       - name: Install MinGW (Windows)
         if: runner.os == 'Windows'
         id: msys2
@@ -82,6 +87,7 @@ jobs:
           update: false
           install: >-
             ${{ matrix.mingw }}
+            ${{ matrix.mingw_ffi }}
             make
 
       # The folder of the MinGW compiler alone joins the PATH, so `cc`, `gcc`

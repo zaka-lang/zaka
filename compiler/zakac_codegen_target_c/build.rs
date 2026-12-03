@@ -85,7 +85,11 @@ fn build_host_ffi(root: &Path, out: &Path, target: &str)
     let lib = out.join("zaka_runtime-hostffi");
     let libs = out.join("native-libs-hostffi.txt");
     let dir = out.join("zaka_runtime-hostffi-target");
-    let Ok(printed) = build_runtime(root, &dir, target, &lib, &["host_ffi"])
+    // libffi-sys names `-lffi` without looking for it, so the lib builds on a
+    // host with no libffi; a link of a small program finds out first.
+    let found = target.ends_with("-msvc") || host_links_libffi(out);
+    let built = found.then(|| build_runtime(root, &dir, target, &lib, &["host_ffi"]));
+    let Some(Ok(printed)) = built
     else
     {
         println!(
@@ -94,6 +98,27 @@ fn build_host_ffi(root: &Path, out: &Path, target: &str)
         return [&lib, &libs].iter().for_each(|f| write(f, b""));
     };
     write(&libs, native_libs(&printed).as_bytes());
+}
+
+/// Whether the C compiler of the host (`CC`, else `cc`) links a program that
+/// calls libffi with `-lffi`.
+///
+/// # Arguments
+///
+/// * `out` - The folder of the build script, which takes the program.
+///
+/// # Returns
+///
+/// True when the link passed.
+fn host_links_libffi(out: &Path) -> bool
+{
+    println!("cargo:rerun-if-env-changed=CC");
+    let source = out.join("ffi_probe.c");
+    write(&source, b"char ffi_call(void);\nint main(void) { return ffi_call(); }\n");
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    let mut cmd = Command::new(cc);
+    cmd.arg(&source).arg("-o").arg(out.join("ffi_probe")).arg("-lffi");
+    cmd.output().is_ok_and(|o| o.status.success())
 }
 
 /// Build the runtime lib of another target and write it, with its link list,

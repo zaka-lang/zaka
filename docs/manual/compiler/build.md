@@ -440,9 +440,10 @@ top of the `.h` file and the pkg-config file of `--runtime separate` then list `
 among the OS libs, so a program with several Zaka libs and a libffi of its own links one
 libffi in all.
 
-- `zakac` builds that runtime lib along with the default one, when the host it is built on
-  has a libffi with its pkg-config file; a `zakac` built without one stops `--libffi
-  host` with an error that tells the cause.
+- `zakac` builds that runtime lib along with the default one, when the C compiler of the
+  host it is built on links a program with `-lffi` (on Windows, the libffi package of
+  MSYS2); a `zakac` built on a host with none stops `--libffi host` with an error that tells the
+  cause.
 - The flag picks the lib of the host's ABI. For the other Windows ABI, a WASI target or a
   lib from `--runtime-lib`, it changes nothing.
 

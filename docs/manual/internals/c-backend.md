@@ -715,8 +715,10 @@ libffi itself (the `libffi` crate builds it), and the bridges name no libffi kin
 build needs the host's libffi, its header or `-lffi`. The build script also builds the
 runtime with the feature `host_ffi` (`libffi/system`), which links the host's libffi
 instead, into `zaka_runtime-hostffi` with its own link list, `-lffi` among it; `--libffi
-host` (`driver::take_host_ffi`) makes `runtime_lib` give that lib for the host's ABI. A
-host with no libffi leaves it blank, and the flag stops with `HostFfiNotCarried`. A bridge writes a narrow integer
+host` (`driver::take_host_ffi`) makes `runtime_lib` give that lib for the host's ABI.
+libffi-sys names `-lffi` without looking for it, so the build script first links a small
+program with `-lffi` through the host's C compiler (`CC`, else `cc`); a host where that
+fails leaves the lib blank, and the flag stops with `HostFfiNotCarried`. A bridge writes a narrow integer
 result as a whole word (`intptr_t` or `uintptr_t`, the width of libffi's `ffi_arg`).
 
 ### Link flags
