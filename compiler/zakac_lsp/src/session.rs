@@ -152,7 +152,7 @@ impl Session
     }
 
     /// Take the files of the workspace that the client read, for a client
-    /// with no file system the server can reach: `{ "files": [{ "uri", "text"
+    /// whose files the server cannot reach: `{ "files": [{ "uri", "text"
     /// }] }`. An imported file then reads from them.
     ///
     /// # Arguments

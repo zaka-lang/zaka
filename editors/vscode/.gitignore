@@ -4,7 +4,11 @@ package-lock.json
 bun.lock
 .cache
 pkg
+pkg-web
+pkg-worker
+dist
 node_modules
 *.vsix
 LICENSE
 icons
+.vscode-test-web

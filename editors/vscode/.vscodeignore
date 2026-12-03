@@ -1,4 +1,11 @@
 src/**
+web/**
+worker/**
+pkg-web/*.js
+pkg-web/*.d.ts
+pkg-worker/*.d.ts
+pkg-web/.gitignore
+pkg-worker/.gitignore
 target/**
 build.rs
 Cargo.toml
@@ -6,3 +13,5 @@ Cargo.toml
 grammars/*.toml
 pkg/.gitignore
 pkg/*.d.ts
+pkg-web/package.json
+.vscode-test-web/**

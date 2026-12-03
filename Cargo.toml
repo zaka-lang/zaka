@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["compiler/*", "website/*", "editors/vscode"]
+members = ["compiler/*", "website/*", "editors/vscode", "editors/vscode/worker"]
 exclude = ["editors/zed"]
 default-members = ["compiler/zakac"]
 

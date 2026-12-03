@@ -6789,7 +6789,17 @@ dependencies = [
  "serde_json",
  "toml 1.1.6+spec-1.1.0",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "zakac_rust_sugars",
+]
+
+[[package]]
+name = "zaka_vscode_worker"
+version = "0.2.0"
+dependencies = [
+ "serde_json",
+ "wasm-bindgen",
+ "zakac_lsp",
 ]
 
 [[package]]

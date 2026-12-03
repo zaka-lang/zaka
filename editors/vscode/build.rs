@@ -10,6 +10,9 @@ use zakac_rust_sugars::extract;
 /// The glue wasm-pack writes for the crate: the file VS Code loads.
 const MAIN: &str = "./pkg/zaka_vscode.js";
 
+/// The bundle of the client for the browser, which vscode.dev loads.
+const BROWSER: &str = "./dist/web.js";
+
 /// The logos of the repo and the file icons of the language, copied from them.
 const ICONS: [(&str, &str); 2] = [
     ("../../artwork/logo/bloom-white-light.svg", "icons/zaka-light.svg"),
@@ -24,7 +27,8 @@ const FILES: [(&str, &str); 2] = [
 
 /// Write the JSON files of the extension from their TOML sources: the
 /// manifest gets the name, version, description, license and repo link of the
-/// crate, and its main file is the wasm-pack glue.
+/// crate, its main file is the wasm-pack glue, and its file for the browser
+/// is the bundle of the client of the browser.
 fn main()
 {
     cargo_build::rerun_if_changed(["extension.toml"]);
@@ -36,6 +40,7 @@ fn main()
         "license": env!("CARGO_PKG_LICENSE"),
         "repository": env!("CARGO_PKG_REPOSITORY"),
         "main": MAIN,
+        "browser": BROWSER,
     });
     extract!(Value::Object(fields) = crate_fields);
     manifest.as_object_mut().expect("extension.toml is a table").extend(fields);

@@ -33,6 +33,13 @@ not on the `PATH`, name it in the setting `zaka.server.path`, in the user settin
 { "zaka.server.path": "/opt/zaka/bin/zakac" }
 ```
 
+The same extension works in VS Code for the web, at [vscode.dev](https://vscode.dev) and
+on github.dev, with no `zakac` to install: there the language server runs in the browser.
+It reads the `.zaka` files of the workspace when it starts and again when one changes,
+so an import of another file of the workspace resolves. A package from git cannot be
+fetched there, and the project lint and formatter settings of `zakac.toml` take their
+defaults.
+
 ## Zed
 
 The Zed extension lives in the [Zaka repo](https://github.com/zaka-lang/zaka), in the
