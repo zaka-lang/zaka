@@ -1091,7 +1091,8 @@ impl<'s> FuncGen<'s>
             {
                 self.call_stmt(Target::Value(callee), args)
             }
-            // The VM runs one thread at a time, so each store is whole and in order.
+            // The VM runs one thread at a time, so each store is whole and in
+            // order.
             Stmt::Store { addr, value, .. } | Stmt::AtomicSet { addr, value, .. } =>
             {
                 self.expr(addr);

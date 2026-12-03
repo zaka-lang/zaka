@@ -4123,7 +4123,8 @@ impl Lowerer<'_>
     {
         match &e.node
         {
-            // A constant that holds a closure owns its record, as a variable does.
+            // A constant that holds a closure owns its record, as a variable
+            // does.
             ExprNode::Read(place) =>
             {
                 self.slot(*place).access == Access::Const && !e.kind.holds_fn()

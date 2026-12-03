@@ -356,7 +356,8 @@ mod tests
             ("\u{1025}\u{102f}\u{102e}", "\u{1026}\u{102f}"),
             // Latin e + combining acute -> é
             ("e\u{0301}", "\u{00e9}"),
-            // Combining marks out of ccc order: dot below (220) before acute (230)
+            // Combining marks out of ccc order: dot below (220) before acute
+            // (230)
             ("e\u{0301}\u{0323}", "\u{1eb9}\u{0301}"),
         ];
         for (input, expected) in cases

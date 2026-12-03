@@ -137,8 +137,8 @@ pub fn shell(options: LeptosOptions) -> impl IntoView
                 .root(SITE_BASE)
                 .build(),
         ),
-        // The snapshot of an old release is kept out of search engines, which send
-        // readers to the latest.
+        // The snapshot of an old release is kept out of search engines, which
+        // send readers to the latest.
         (!SITE_BASE.is_empty()).then(|| meta().name("robots").content("noindex")),
         MetaTags(),
     ));
