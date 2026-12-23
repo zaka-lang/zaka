@@ -205,6 +205,12 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "CC_aarch64_pc_windows_gnullvm=clang"
           Add-Content -Path $env:GITHUB_ENV -Value "AR_aarch64_pc_windows_gnullvm=llvm-ar"
 
+      # Without libffi on the host, zakac builds with no runtime lib for
+      # `--libffi host`, and the build tells it in a warning alone.
+      - name: Install libffi (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libffi-dev
+
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-${{ matrix.target }}
