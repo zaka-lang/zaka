@@ -97,7 +97,7 @@ docker run --rm -it ghcr.io/zaka-lang/zaka repl
 ```
 
 The tag `latest` names the newest stable release, and a version names that release, as
-`ghcr.io/zaka-lang/zaka:0.1.0`. The image also holds GCC, so `zakac build --backend
+`ghcr.io/zaka-lang/zaka:0.2.0`. The image also holds GCC, so `zakac build --backend
 native` and `--backend c` work in it as well:
 
 ```sh
@@ -108,9 +108,9 @@ Each tag comes in three variants, named with a suffix:
 
 | Suffix | C compiler | Example |
 | --- | --- | --- |
-| `-gcc` | GCC; the same image as the tag with no suffix | `latest-gcc`, `0.1.0-gcc` |
-| `-clang` | Clang in place of GCC | `latest-clang`, `0.1.0-clang` |
-| `-slim` | none: `zakac run` on the VM or as JIT code, and `zakac build --backend vm` | `latest-slim`, `0.1.0-slim` |
+| `-gcc` | GCC; the same image as the tag with no suffix | `latest-gcc`, `0.2.0-gcc` |
+| `-clang` | Clang in place of GCC | `latest-clang`, `0.2.0-clang` |
+| `-slim` | none: `zakac run` on the VM or as JIT code, and `zakac build --backend vm` | `latest-slim`, `0.2.0-slim` |
 
 To build the image from source, run `docker build -t zaka .` in the
 [Zaka repo](https://github.com/zaka-lang/zaka), then use `zaka` in place of
